@@ -1,0 +1,628 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>I Love You - 3D Animation</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body, html {
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            font-family: Arial, sans-serif;
+        }
+
+        .container {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            background: linear-gradient(135deg, #202079 0%, #1a1a2e 50%, #4a4a63a3 100%);
+            overflow: hidden;
+        }
+
+        #canvas {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <canvas id="canvas"></canvas>
+    </div>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.2/gsap.min.js"></script>
+    
+    <script>
+        // Setup
+        const canvas = document.getElementById('canvas');
+        const scene = new THREE.Scene();
+        const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 2000);
+        camera.position.z = 5;
+
+        const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+
+        // Create text points for "I LOVE YOU"
+        function createTextPoints(text, fontSize = 60) {
+            const tempCanvas = document.createElement('canvas');
+            const ctx = tempCanvas.getContext('2d');
+            tempCanvas.width = 512;
+            tempCanvas.height = 128;
+            
+            ctx.fillStyle = '#000';
+            ctx.fillRect(0, 0, tempCanvas.width, tempCanvas.height);
+            
+            ctx.font = `bold ${fontSize}px Arial, sans-serif`;
+            ctx.fillStyle = '#fff';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(text, tempCanvas.width / 2, tempCanvas.height / 2);
+            
+            const imageData = ctx.getImageData(0, 0, tempCanvas.width, tempCanvas.height);
+            const points = [];
+            const step = 2;
+            
+            for (let y = 0; y < tempCanvas.height; y += step) {
+                for (let x = 0; x < tempCanvas.width; x += step) {
+                    const i = (y * tempCanvas.width + x) * 4;
+                    if (imageData.data[i] > 128) {
+                        const px = (x - tempCanvas.width / 2) * 0.006;
+                        const py = -(y - tempCanvas.height / 2) * 0.006;
+                        const pz = (Math.random() - 0.5) * 0.15;
+                        points.push({ x: px, y: py, z: pz });
+                    }
+                }
+            }
+            
+            return points;
+        }
+
+        // Create petal geometry
+        function createPetalGeometry(scale = 1) {
+            const shape = new THREE.Shape();
+            shape.moveTo(0, 0);
+            shape.bezierCurveTo(0.15 * scale, 0.1 * scale, 0.25 * scale, 0.3 * scale, 0.15 * scale, 0.5 * scale);
+            shape.bezierCurveTo(0.08 * scale, 0.65 * scale, 0, 0.7 * scale, 0, 0.7 * scale);
+            shape.bezierCurveTo(0, 0.7 * scale, -0.08 * scale, 0.65 * scale, -0.15 * scale, 0.5 * scale);
+            shape.bezierCurveTo(-0.25 * scale, 0.3 * scale, -0.15 * scale, 0.1 * scale, 0, 0);
+            
+            return new THREE.ExtrudeGeometry(shape, {
+                depth: 0.02,
+                bevelEnabled: true,
+                bevelThickness: 0.01,
+                bevelSize: 0.01,
+                bevelSegments: 2
+            });
+        }
+
+        // Rose
+        const rosePetals = [];
+        const petalMaterial = new THREE.MeshPhongMaterial({ 
+            color: 0xff2255,
+            emissive: 0x440011,
+            shininess: 100,
+            side: THREE.DoubleSide
+        });
+
+        const roseCenter = new THREE.Group();
+
+        // Outer petals
+        for (let i = 0; i < 8; i++) {
+            const petalGeom = createPetalGeometry(0.6);
+            const petal = new THREE.Mesh(petalGeom, petalMaterial.clone());
+            const angle = (i / 8) * Math.PI * 2;
+            petal.rotation.z = angle;
+            petal.rotation.x = 0.4;
+            petal.position.x = Math.cos(angle) * 0.15;
+            petal.position.y = Math.sin(angle) * 0.15;
+            petal.position.z = -0.1;
+            rosePetals.push(petal);
+            roseCenter.add(petal);
+        }
+
+        // Middle petals
+        for (let i = 0; i < 6; i++) {
+            const petalGeom = createPetalGeometry(0.45);
+            const petal = new THREE.Mesh(petalGeom, petalMaterial.clone());
+            petal.material.color.setHex(0xff3366);
+            const angle = (i / 6) * Math.PI * 2 + 0.3;
+            petal.rotation.z = angle;
+            petal.rotation.x = 0.6;
+            petal.position.x = Math.cos(angle) * 0.08;
+            petal.position.y = Math.sin(angle) * 0.08;
+            petal.position.z = 0.05;
+            rosePetals.push(petal);
+            roseCenter.add(petal);
+        }
+
+        // Inner petals
+        for (let i = 0; i < 5; i++) {
+            const petalGeom = createPetalGeometry(0.3);
+            const petal = new THREE.Mesh(petalGeom, petalMaterial.clone());
+            petal.material.color.setHex(0xff4477);
+            const angle = (i / 5) * Math.PI * 2 + 0.5;
+            petal.rotation.z = angle;
+            petal.rotation.x = 0.9;
+            petal.position.x = Math.cos(angle) * 0.03;
+            petal.position.y = Math.sin(angle) * 0.03;
+            petal.position.z = 0.15;
+            rosePetals.push(petal);
+            roseCenter.add(petal);
+        }
+
+        // Center bud
+        const centerGeom = new THREE.SphereGeometry(0.08, 16, 16);
+        const centerMat = new THREE.MeshPhongMaterial({ color: 0xcc1144, emissive: 0x550022 });
+        const center = new THREE.Mesh(centerGeom, centerMat);
+        center.position.z = 0.2;
+        roseCenter.add(center);
+
+        // Stem
+        const stemCurve = new THREE.CubicBezierCurve3(
+            new THREE.Vector3(0, -0.3, 0),
+            new THREE.Vector3(0.1, -0.8, 0),
+            new THREE.Vector3(-0.05, -1.3, 0),
+            new THREE.Vector3(0, -1.8, 0)
+        );
+        const stemGeometry = new THREE.TubeGeometry(stemCurve, 20, 0.04, 8, false);
+        const stemMaterial = new THREE.MeshPhongMaterial({ 
+            color: 0x2d5a2d,
+            emissive: 0x0a2a0a,
+            shininess: 30
+        });
+        const stem = new THREE.Mesh(stemGeometry, stemMaterial);
+        roseCenter.add(stem);
+
+        // Thorns
+        const thornGeom = new THREE.ConeGeometry(0.02, 0.08, 4);
+        const thornMat = new THREE.MeshPhongMaterial({ color: 0x3d6a3d });
+        
+        const thorn1 = new THREE.Mesh(thornGeom, thornMat);
+        thorn1.position.set(0.06, -0.6, 0);
+        thorn1.rotation.z = Math.PI / 2;
+        roseCenter.add(thorn1);
+        
+        const thorn2 = new THREE.Mesh(thornGeom, thornMat.clone());
+        thorn2.position.set(-0.06, -1.0, 0);
+        thorn2.rotation.z = -Math.PI / 2;
+        roseCenter.add(thorn2);
+
+        // Leaves
+        const leafShape = new THREE.Shape();
+        leafShape.moveTo(0, 0);
+        leafShape.bezierCurveTo(0.1, 0.1, 0.15, 0.25, 0.1, 0.4);
+        leafShape.bezierCurveTo(0.05, 0.45, 0, 0.5, 0, 0.5);
+        leafShape.bezierCurveTo(0, 0.5, -0.05, 0.45, -0.1, 0.4);
+        leafShape.bezierCurveTo(-0.15, 0.25, -0.1, 0.1, 0, 0);
+        
+        const leafGeometry = new THREE.ExtrudeGeometry(leafShape, {
+            depth: 0.01,
+            bevelEnabled: false
+        });
+        const leafMaterial = new THREE.MeshPhongMaterial({ 
+            color: 0x3d7a3d,
+            emissive: 0x0a2a0a,
+            side: THREE.DoubleSide,
+            shininess: 20
+        });
+        
+        const leaf1 = new THREE.Mesh(leafGeometry, leafMaterial);
+        leaf1.position.set(0.1, -0.8, 0);
+        leaf1.scale.set(1.2, 1.2, 1);
+        leaf1.rotation.z = -0.8;
+        leaf1.rotation.y = 0.3;
+        roseCenter.add(leaf1);
+
+        const leaf2 = new THREE.Mesh(leafGeometry, leafMaterial.clone());
+        leaf2.position.set(-0.08, -1.2, 0);
+        leaf2.scale.set(1, 1, 1);
+        leaf2.rotation.z = 0.9;
+        leaf2.rotation.y = -0.3;
+        roseCenter.add(leaf2);
+
+        roseCenter.position.y = 6;
+        roseCenter.rotation.x = -0.3;
+        scene.add(roseCenter);
+
+        // Hearts
+        const hearts = [];
+        const heartShape = new THREE.Shape();
+        heartShape.moveTo(0, 0.35);
+        heartShape.bezierCurveTo(0.12, 0.5, 0.4, 0.4, 0.4, 0.15);
+        heartShape.bezierCurveTo(0.4, -0.1, 0.15, -0.25, 0, -0.45);
+        heartShape.bezierCurveTo(-0.15, -0.25, -0.4, -0.1, -0.4, 0.15);
+        heartShape.bezierCurveTo(-0.4, 0.4, -0.12, 0.5, 0, 0.35);
+
+        const heartGeometry = new THREE.ExtrudeGeometry(heartShape, {
+            depth: 0.15,
+            bevelEnabled: true,
+            bevelThickness: 0.03,
+            bevelSize: 0.03,
+            bevelSegments: 4
+        });
+
+        const heartColors = [0xff1744, 0xff4081, 0xff1744, 0xf50057, 0xff1744, 0xff4081, 0xf50057, 0xff1744];
+        
+        for (let i = 0; i < 8; i++) {
+            const heartMaterial = new THREE.MeshPhongMaterial({ 
+                color: heartColors[i],
+                emissive: 0x660022,
+                shininess: 120,
+                specular: 0xffffff
+            });
+            const heart = new THREE.Mesh(heartGeometry, heartMaterial);
+            heart.scale.set(0.35, 0.35, 0.35);
+            heart.visible = false;
+            hearts.push(heart);
+            scene.add(heart);
+        }
+
+        // Space particles
+        const spaceParticleCount = 3000;
+        const spaceGeometry = new THREE.BufferGeometry();
+        const spacePositions = new Float32Array(spaceParticleCount * 3);
+        const spaceSpeeds = [];
+
+        for (let i = 0; i < spaceParticleCount; i++) {
+            const theta = Math.random() * Math.PI * 2;
+            const radius = 2 + Math.random() * 15;
+            
+            spacePositions[i * 3] = Math.cos(theta) * radius;
+            spacePositions[i * 3 + 1] = (Math.random() - 0.5) * 20;
+            spacePositions[i * 3 + 2] = -Math.random() * 100 - 5;
+            
+            spaceSpeeds.push(0.05 + Math.random() * 0.15);
+        }
+
+        spaceGeometry.setAttribute('position', new THREE.BufferAttribute(spacePositions, 3));
+
+        const spaceMaterial = new THREE.PointsMaterial({
+            color: 0xffffff,
+            size: 0.05,
+            transparent: true,
+            opacity: 0,
+            blending: THREE.AdditiveBlending,
+            sizeAttenuation: true
+        });
+
+        const spaceParticles = new THREE.Points(spaceGeometry, spaceMaterial);
+        scene.add(spaceParticles);
+
+        // Text particles
+        const textTargetPositions = createTextPoints('كلي خرا');
+        const textParticleCount = textTargetPositions.length;
+        
+        const textGeometry = new THREE.BufferGeometry();
+        const textPositions = new Float32Array(textParticleCount * 3);
+        const textTargets = new Float32Array(textParticleCount * 3);
+
+        for (let i = 0; i < textParticleCount; i++) {
+            textPositions[i * 3] = (Math.random() - 0.5) * 8;
+            textPositions[i * 3 + 1] = (Math.random() - 0.5) * 5;
+            textPositions[i * 3 + 2] = -2 + (Math.random() - 0.5) * 2;
+            
+            textTargets[i * 3] = textTargetPositions[i].x * 1.2;
+            textTargets[i * 3 + 1] = textTargetPositions[i].y * 1.2;
+            textTargets[i * 3 + 2] = textTargetPositions[i].z - 1;
+        }
+
+        textGeometry.setAttribute('position', new THREE.BufferAttribute(textPositions, 3));
+
+        const textMaterial = new THREE.PointsMaterial({
+            color: 0xffaacc,
+            size: 0.055,
+            transparent: true,
+            opacity: 0,
+            blending: THREE.AdditiveBlending,
+            sizeAttenuation: true
+        });
+
+        const textParticles = new THREE.Points(textGeometry, textMaterial);
+        scene.add(textParticles);
+
+        // Explosion particles
+        const explosionCount = 500;
+        const explosionGeometry = new THREE.BufferGeometry();
+        const explosionPositions = new Float32Array(explosionCount * 3);
+        const explosionVelocities = [];
+
+        for (let i = 0; i < explosionCount; i++) {
+            explosionPositions[i * 3] = 0;
+            explosionPositions[i * 3 + 1] = 0.5;
+            explosionPositions[i * 3 + 2] = 0;
+            
+            explosionVelocities.push({
+                x: (Math.random() - 0.5) * 0.3,
+                y: (Math.random() - 0.5) * 0.3,
+                z: (Math.random() - 0.5) * 0.3
+            });
+        }
+
+        explosionGeometry.setAttribute('position', new THREE.BufferAttribute(explosionPositions, 3));
+
+        const explosionMaterial = new THREE.PointsMaterial({
+            color: 0xffffff,
+            size: 0.1,
+            transparent: true,
+            opacity: 0,
+            blending: THREE.AdditiveBlending
+        });
+
+        const explosionParticles = new THREE.Points(explosionGeometry, explosionMaterial);
+        scene.add(explosionParticles);
+
+        // Lighting
+        const ambientLight = new THREE.AmbientLight(0xffffff, 0.6);
+        scene.add(ambientLight);
+
+        const pointLight = new THREE.PointLight(0xffffff, 1.5, 100);
+        pointLight.position.set(2, 3, 5);
+        scene.add(pointLight);
+
+        const pinkLight = new THREE.PointLight(0xff69b4, 1, 50);
+        pinkLight.position.set(-3, 0, 3);
+        scene.add(pinkLight);
+
+        // Animation state
+        let isExploding = false;
+        let showSpace = false;
+        let showText = false;
+        let currentPhase = 'falling';
+
+        // Animation timeline
+        const timeline = gsap.timeline();
+
+        // Phase 1: Rose falling
+        timeline.to(roseCenter.position, {
+            y: 0.5,
+            duration: 2,
+            ease: 'bounce.out',
+            onComplete: () => { currentPhase = 'opening'; }
+        });
+        
+        gsap.to(roseCenter.rotation, {
+            z: 0.15,
+            duration: 0.5,
+            yoyo: true,
+            repeat: 3,
+            ease: 'sine.inOut'
+        });
+
+        // Phase 2: Rose opens into hearts
+        timeline.to({}, {
+            duration: 2,
+            onStart: () => {
+                rosePetals.forEach((petal, index) => {
+                    gsap.to(petal.scale, {
+                        x: 0, y: 0, z: 0,
+                        duration: 0.6,
+                        delay: index * 0.02
+                    });
+                });
+
+                gsap.to(stem.scale, { x: 0, y: 0, z: 0, duration: 0.5 });
+                gsap.to(leaf1.scale, { x: 0, y: 0, z: 0, duration: 0.5 });
+                gsap.to(leaf2.scale, { x: 0, y: 0, z: 0, duration: 0.5 });
+                gsap.to(thorn1.scale, { x: 0, y: 0, z: 0, duration: 0.3 });
+                gsap.to(thorn2.scale, { x: 0, y: 0, z: 0, duration: 0.3 });
+                gsap.to(center.scale, { x: 0, y: 0, z: 0, duration: 0.4 });
+
+                hearts.forEach((heart, index) => {
+                    const angle = (index / 8) * Math.PI * 2;
+                    heart.position.set(0, 0.5, 0);
+                    heart.visible = true;
+                    
+                    gsap.fromTo(heart.scale, 
+                        { x: 0, y: 0, z: 0 },
+                        {
+                            x: 0.5, y: 0.5, z: 0.5,
+                            duration: 0.6,
+                            delay: 0.4 + index * 0.06,
+                            ease: 'back.out(1.7)'
+                        }
+                    );
+
+                    gsap.to(heart.position, {
+                        x: Math.cos(angle) * 1.5,
+                        y: 0.5 + Math.sin(angle) * 1.5,
+                        z: Math.sin(angle * 2) * 0.5,
+                        duration: 0.8,
+                        delay: 0.4 + index * 0.06,
+                        ease: 'power2.out'
+                    });
+
+                    gsap.to(heart.rotation, {
+                        z: angle + Math.PI,
+                        duration: 0.8,
+                        delay: 0.4 + index * 0.06
+                    });
+                });
+            },
+            onComplete: () => { currentPhase = 'exploding'; }
+        });
+
+        // Phase 3: Hearts explode
+        timeline.to({}, {
+            duration: 2,
+            onStart: () => {
+                hearts.forEach((heart) => {
+                    gsap.to(heart.scale, {
+                        x: 0.7, y: 0.7, z: 0.7,
+                        duration: 0.15,
+                        yoyo: true,
+                        repeat: 2,
+                        ease: 'power2.inOut',
+                        onComplete: () => {
+                            gsap.to(heart.position, {
+                                x: heart.position.x * 5,
+                                y: heart.position.y * 5,
+                                z: heart.position.z * 5,
+                                duration: 0.5,
+                                ease: 'power2.out'
+                            });
+                            gsap.to(heart.scale, { x: 0, y: 0, z: 0, duration: 0.5 });
+                            heart.material.transparent = true;
+                            gsap.to(heart.material, { opacity: 0, duration: 0.5 });
+                        }
+                    });
+                });
+
+                gsap.to(explosionMaterial, {
+                    opacity: 1,
+                    duration: 0.2,
+                    delay: 0.3,
+                    onComplete: () => { isExploding = true; }
+                });
+
+                gsap.to(pointLight, {
+                    intensity: 10,
+                    duration: 0.15,
+                    delay: 0.3,
+                    yoyo: true,
+                    repeat: 3
+                });
+            },
+            onComplete: () => { currentPhase = 'space'; }
+        });
+
+        // Phase 4: Transition to space
+        timeline.to({}, {
+            duration: 1.5,
+            onStart: () => {
+                gsap.to(explosionMaterial, {
+                    opacity: 0,
+                    duration: 1
+                });
+                
+                gsap.to(spaceMaterial, {
+                    opacity: 0.9,
+                    duration: 1.5,
+                    onComplete: () => { showSpace = true; }
+                });
+                
+                gsap.to(camera.position, {
+                    z: 3,
+                    duration: 2,
+                    ease: 'power2.inOut'
+                });
+            },
+            onComplete: () => { currentPhase = 'text'; }
+        });
+
+        // Phase 5: Show "I LOVE YOU"
+        timeline.to({}, {
+            duration: 4,
+            onStart: () => {
+                showText = true;
+                
+                gsap.to(textMaterial, {
+                    opacity: 1,
+                    duration: 1
+                });
+                
+                gsap.to(textMaterial, {
+                    size: 0.06,
+                    duration: 2,
+                    delay: 1
+                });
+            },
+            onComplete: () => { currentPhase = 'complete'; }
+        });
+
+        // Animation loop
+        function animate() {
+            requestAnimationFrame(animate);
+
+            // Rose rotation while falling
+            if (roseCenter.position.y > 0.6) {
+                roseCenter.rotation.y += 0.01;
+            }
+
+            // Explosion particles
+            if (isExploding && explosionMaterial.opacity > 0) {
+                const expPos = explosionGeometry.attributes.position.array;
+                for (let i = 0; i < explosionCount; i++) {
+                    expPos[i * 3] += explosionVelocities[i].x;
+                    expPos[i * 3 + 1] += explosionVelocities[i].y;
+                    expPos[i * 3 + 2] += explosionVelocities[i].z;
+                    
+                    explosionVelocities[i].x *= 0.98;
+                    explosionVelocities[i].y *= 0.98;
+                    explosionVelocities[i].z *= 0.98;
+                }
+                explosionGeometry.attributes.position.needsUpdate = true;
+            }
+
+            // Space particles - infinite movement
+            if (showSpace || spaceMaterial.opacity > 0) {
+                const spacePos = spaceGeometry.attributes.position.array;
+                
+                for (let i = 0; i < spaceParticleCount; i++) {
+                    spacePos[i * 3 + 2] += spaceSpeeds[i];
+                    
+                    if (spacePos[i * 3 + 2] > 5) {
+                        const theta = Math.random() * Math.PI * 2;
+                        const radius = 2 + Math.random() * 15;
+                        spacePos[i * 3] = Math.cos(theta) * radius;
+                        spacePos[i * 3 + 1] = (Math.random() - 0.5) * 20;
+                        spacePos[i * 3 + 2] = -100;
+                    }
+                }
+                
+                spaceGeometry.attributes.position.needsUpdate = true;
+            }
+
+            // Text particles morph
+            if (showText) {
+                const textPos = textGeometry.attributes.position.array;
+                
+                for (let i = 0; i < textParticleCount; i++) {
+                    const targetX = textTargets[i * 3];
+                    const targetY = textTargets[i * 3 + 1];
+                    const targetZ = textTargets[i * 3 + 2];
+                    
+                    textPos[i * 3] += (targetX - textPos[i * 3]) * 0.08;
+                    textPos[i * 3 + 1] += (targetY - textPos[i * 3 + 1]) * 0.08;
+                    textPos[i * 3 + 2] += (targetZ - textPos[i * 3 + 2]) * 0.08;
+                    
+                    if (currentPhase === 'complete') {
+                        textPos[i * 3 + 1] += Math.sin(Date.now() * 0.002 + i * 0.1) * 0.0015;
+                        textPos[i * 3] += Math.sin(Date.now() * 0.001 + i * 0.05) * 0.0008;
+                    }
+                }
+                
+                textGeometry.attributes.position.needsUpdate = true;
+                
+                // 3D rotation
+                textParticles.rotation.y = Math.sin(Date.now() * 0.0003) * 0.15;
+                textParticles.rotation.x = Math.sin(Date.now() * 0.0002) * 0.08;
+            }
+
+            renderer.render(scene, camera);
+        }
+
+        animate();
+
+        // Handle resize
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+    </script>
+</body>
+</html>
